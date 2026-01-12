@@ -1,0 +1,12 @@
+{
+  "client_id": "https://YOUR_DOMAIN/oauth-client-metadata.json",
+  "client_name": "AT Protocol OAuth Demo",
+  "client_uri": "https://YOUR_DOMAIN",
+  "redirect_uris": ["https://YOUR_DOMAIN/", "https://YOUR_DOMAIN/callback.html"],
+  "scope": "atproto",
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none",
+  "application_type": "web",
+  "dpop_bound_access_tokens": true
+}
