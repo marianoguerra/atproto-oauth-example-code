@@ -15,7 +15,10 @@ A minimal, frontend-only OAuth example for AT Protocol (Bluesky) using vanilla J
 atproto-oauth-example/
 ├── index.html                  # Main HTML page
 ├── callback.html               # OAuth callback handler
-├── oauth-client-metadata.json  # OAuth client config (for production)
+├── oauth-client-metadata.json  # OAuth client config template
+├── justfile                    # Task runner commands
+├── build.js                    # esbuild bundler script
+├── package.json
 ├── src/
 │   ├── app.js                  # Main application logic
 │   ├── styles.css              # Styles
@@ -24,8 +27,8 @@ atproto-oauth-example/
 ├── lib/                        # Bundled @atproto libraries
 │   ├── oauth-client-browser.js
 │   └── api.js
-├── package.json
-└── build.js                    # esbuild bundler script
+└── resources/
+    └── dist-README.md          # README included in distributions
 ```
 
 ## Local Development
@@ -33,30 +36,23 @@ atproto-oauth-example/
 ### Prerequisites
 
 - Node.js 18+
-- npm
+- [just](https://github.com/casey/just) command runner
 
 ### Setup
 
-1. Install dependencies:
+1. Install dependencies and build:
    ```bash
-   npm install
+   just setup
    ```
 
-2. Build the library bundles:
+2. Start a local server (must use `127.0.0.1`, not `localhost`):
    ```bash
-   npm run build
+   just serve
    ```
 
-3. Start a local server (must use `127.0.0.1`, not `localhost`):
-   ```bash
-   npm run serve
-   # Or manually:
-   python3 -m http.server 8080 --bind 127.0.0.1
-   ```
+3. Open http://127.0.0.1:8080 in your browser
 
-4. Open http://127.0.0.1:8080 in your browser
-
-5. Enter your Bluesky handle and authenticate
+4. Enter your Bluesky handle and authenticate
 
 ### Loopback Mode
 
@@ -65,122 +61,58 @@ For local development, the app uses "loopback mode" which allows OAuth without H
 - Has limited token validity (~1 day)
 - Has restricted API scopes
 
-## Deploying to GitHub Pages
+## Deploying to Production
 
-### 1. Update OAuth Client Metadata
+### 1. Create a Distribution
 
-Edit `oauth-client-metadata.json` with your GitHub Pages domain:
+Use `dist-for` to generate a pre-configured distribution for your domain:
 
-```json
-{
-  "client_id": "https://YOUR_USERNAME.github.io/YOUR_REPO/oauth-client-metadata.json",
-  "client_name": "My AT Protocol App",
-  "client_uri": "https://YOUR_USERNAME.github.io/YOUR_REPO",
-  "redirect_uris": [
-    "https://YOUR_USERNAME.github.io/YOUR_REPO/",
-    "https://YOUR_USERNAME.github.io/YOUR_REPO/callback.html"
-  ],
-  "scope": "atproto",
-  "grant_types": ["authorization_code", "refresh_token"],
-  "response_types": ["code"],
-  "token_endpoint_auth_method": "none",
-  "application_type": "web",
-  "dpop_bound_access_tokens": true
-}
+```bash
+just dist-for your-domain.com/path
 ```
 
-### 2. Update App Configuration
+For example:
+```bash
+# GitHub Pages
+just dist-for marianoguerra.github.io/my-app
 
-Edit `src/app.js` to use production mode. Replace the client initialization:
+# Custom domain
+just dist-for myapp.example.com
 
-```javascript
-const client = new BrowserOAuthClient({
-  handleResolver: 'https://bsky.social',
-  // Comment out loopback mode:
-  // clientMetadata: undefined,
-  // Enable production mode:
-  clientMetadata: {
-    client_id: 'https://YOUR_USERNAME.github.io/YOUR_REPO/oauth-client-metadata.json',
-    client_name: 'My AT Protocol App',
-    redirect_uris: [
-      'https://YOUR_USERNAME.github.io/YOUR_REPO/',
-      'https://YOUR_USERNAME.github.io/YOUR_REPO/callback.html'
-    ],
-    scope: 'atproto',
-    grant_types: ['authorization_code', 'refresh_token'],
-    response_types: ['code'],
-    token_endpoint_auth_method: 'none',
-    dpop_bound_access_tokens: true,
-  }
-})
+# Subdirectory
+just dist-for example.com/apps/bluesky
 ```
 
-### 3. Deploy to GitHub Pages
+This creates a `dist/` folder with all files pre-configured for your domain.
 
-Option A: Deploy from `main` branch
+### 2. Deploy the Files
 
-1. Push all files to your GitHub repository
-2. Go to Settings → Pages
-3. Set source to "Deploy from a branch"
-4. Select `main` branch and `/ (root)` folder
-5. Save and wait for deployment
+Copy the contents of `dist/` to your static hosting. Any method works:
 
-Option B: Using GitHub Actions
+```bash
+# Copy to a server
+scp -r dist/* user@server:/var/www/myapp/
 
-Create `.github/workflows/deploy.yml`:
+# Or use rsync
+rsync -av dist/ user@server:/var/www/myapp/
 
-```yaml
-name: Deploy to GitHub Pages
-
-on:
-  push:
-    branches: [main]
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - run: npm install
-      - run: npm run build
-
-      - uses: actions/configure-pages@v4
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: '.'
-      - uses: actions/deploy-pages@v4
+# Or deploy with a CLI tool
+netlify deploy --dir=dist --prod
+vercel dist/
 ```
 
-### 4. Verify Deployment
+For GitHub Pages, you can push the `dist/` contents to a `gh-pages` branch or configure Pages to deploy from a folder.
 
-1. Visit your GitHub Pages URL
-2. Check that `oauth-client-metadata.json` is accessible at the `client_id` URL
-3. Try signing in with your Bluesky handle
+### 3. Verify Deployment
 
-## Deploying to Other Static Hosts
-
-The same process works for any static hosting (Netlify, Vercel, Cloudflare Pages, etc.):
-
-1. Update `oauth-client-metadata.json` with your domain
-2. Update `src/app.js` with matching `clientMetadata`
-3. Ensure `client_id` URL matches where `oauth-client-metadata.json` is hosted
-4. Deploy all files including `lib/` directory
+1. Visit your deployed URL
+2. Check that `oauth-client-metadata.json` is accessible at `https://your-domain/oauth-client-metadata.json`
+3. Sign in with your Bluesky handle
 
 ### Requirements
 
 - **HTTPS required** - OAuth won't work over HTTP in production
-- **client_id must be a URL** - Points to your `oauth-client-metadata.json`
-- **redirect_uris must match** - Include all possible callback URLs
+- **Exact URL match** - The domain you pass to `dist-for` must match exactly where files are served
 
 ## Customization
 
@@ -204,27 +136,22 @@ The `index.html` uses an import map to resolve `@atproto/*` packages. You can mo
 After updating `@atproto/*` packages in `package.json`:
 
 ```bash
-npm install
-npm run build
+just setup
 ```
 
 ## Troubleshooting
 
-### "Invalid redirect URI"
-- Ensure `redirect_uris` in both `oauth-client-metadata.json` and `src/app.js` include your exact callback URL
-- Include trailing slashes consistently
-
-### "client_id not found"
-- Verify `oauth-client-metadata.json` is accessible at the `client_id` URL
-- Check for CORS issues (GitHub Pages handles this automatically)
+### "Invalid redirect URI" or "client_id not found"
+- Verify `oauth-client-metadata.json` is accessible at `https://your-domain/oauth-client-metadata.json`
+- Make sure the domain passed to `just dist-for` exactly matches where files are hosted
 
 ### OAuth works locally but not in production
-- Make sure you switched from loopback mode (`clientMetadata: undefined`) to production config
 - Verify all URLs use HTTPS
+- Check browser console for specific error messages
 
 ### "Missing required scope"
-- In loopback mode, scopes are limited
-- Some API calls (like `getProfile` through the agent) require production deployment with full scopes
+- In loopback mode (local development), scopes are limited
+- Some API calls require production deployment with full scopes
 - The example uses public API endpoints as a workaround
 
 ## License
